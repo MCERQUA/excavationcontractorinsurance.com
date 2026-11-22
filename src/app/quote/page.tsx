@@ -327,10 +327,6 @@ export default function QuotePage() {
           <input type="text" name="prior_carrier_name" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
         </div>
         <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Prior policy number</label>
-          <input type="text" name="prior_policy_number" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
           <label className="block text-sm font-bold mb-1">Prior policy expiration date</label>
           <input type="date" name="prior_policy_expiration" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
         </div>
