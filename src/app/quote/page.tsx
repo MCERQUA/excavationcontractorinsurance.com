@@ -2,10 +2,9 @@
 
 import { useState } from "react";
 import { CheckCircle, Phone, Clock, ShieldCheck, FileCheck } from "lucide-react";
+import { QuoteForm, type LegacyQuestion } from "@/components/quote/QuoteForm";
 
-const STATES = [
-  "AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY",
-];
+const WEBHOOK_URL = `https://josh.jam-bot.com/social-api/api/leads/webhook/netlify?tenant=josh&site=excavationcontractorinsurance.com`;
 
 const excavationTypes = [
   "Foundation Excavation",
@@ -20,62 +19,48 @@ const excavationTypes = [
 
 const revenues = ["Under $500K", "$500K-$1M", "$1M-$2.5M", "$2.5M-$5M", "$5M+"];
 const yearsOptions = ["0-2", "3-5", "6-10", "10+"];
+const COVERAGES = ["General liability", "Commercial auto", "Workers compensation", "Umbrella / excess", "Pollution liability", "Professional liability"];
 
-function encode(data: Record<string, string>) {
-  return Object.keys(data)
-    .map((k) => encodeURIComponent(k) + "=" + encodeURIComponent(data[k]))
-    .join("&");
-}
+// Pre-port field names that have no canonical twin: still posted under their own names (optional).
+const LEGACY: LegacyQuestion[] = [
+  { name: "coverage_types", label: "Coverage types (tick all that apply)", type: "checks", options: COVERAGES, defaultChecked: ["General liability"] },
+  { name: "annualRevenue", label: "Annual revenue range", type: "select", options: revenues },
+  { name: "yearsInBusiness", label: "Years in business", type: "select", options: yearsOptions },
+  { name: "prior_year_employee_count", label: "Employees, last year", type: "number" },
+  { name: "prior_year_employee_payroll", label: "Employee payroll, last year" },
+  { name: "estimated_gross_sales", label: "Estimated gross sales, next 12 months" },
+  { name: "estimated_subcontractor_expenses", label: "Estimated subcontractor expenses, next 12 months" },
+  { name: "estimated_employee_count", label: "Estimated employees, next 12 months", type: "number" },
+  { name: "estimated_employee_payroll", label: "Estimated employee payroll, next 12 months" },
+  { name: "estimated_material_costs", label: "Estimated material costs, next 12 months" },
+  { name: "percent_subcontractors_insured", label: "Percent of subcontractors insured", type: "number" },
+  { name: "coverage_for_uninsured_subcontractors", label: "Need coverage for uninsured subcontractors?", type: "select", options: ["Yes", "No"] },
+  { name: "class_code_1", label: "Class code 1" },
+  { name: "class_code_2", label: "Class code 2" },
+  { name: "class_code_3", label: "Class code 3" },
+  { name: "class_code_4", label: "Class code 4" },
+  { name: "class_code_5", label: "Class code 5" },
+  { name: "residential_vs_commercial", label: "Residential vs commercial mix" },
+  { name: "new_vs_existing_construction", label: "New vs existing construction mix" },
+  { name: "largest_projects", label: "Largest projects", type: "textarea" },
+];
+
+// Pre-port names that mirror a canonical answer the shared form already asks: derived, never asked twice.
+const deriveLegacy = (d: Record<string, string>): Record<string, string> => ({
+  excavationType: d.tradeType ?? "",
+  message: d.notes ?? "",
+  street_address: d.address ?? "",
+  business_description: d.businessDescription ?? "",
+  year_business_started: d.yearBusinessStarted ?? "",
+  prior_year_gross_sales: d.lastGrossSales ?? "",
+  prior_year_subcontractor_expenses: d.lastSubcontractingCosts ?? "",
+  subcontractors_have_insurance: d.subsCarryInsurance ?? "",
+  prior_carrier_name: d.currentCarrier ?? "",
+  prior_policy_expiration: d.currentPolicyExpiration ?? "",
+});
 
 export default function QuotePage() {
   const [submitted, setSubmitted] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const formData = new FormData(form);
-    const data: Record<string, string> = {};
-    // Multi-value groups (the coverage_types checkboxes) share one name: join every ticked value with ", "
-    // instead of letting the last one overwrite the rest.
-    formData.forEach((value, key) => {
-      const v = value.toString();
-      data[key] = Object.prototype.hasOwnProperty.call(data, key) ? data[key] + ", " + v : v;
-    });
-    // A lead is captured if a delivery channel ACCEPTED it. fetch() does not reject on a
-    // 4xx/5xx, so each response status has to be inspected explicitly. Both arms of the
-    // old code called setSubmitted(true), so the confirmation appeared either way.
-    let captured = false;
-    try {
-      const WEBHOOK_URL = `https://josh.jam-bot.com/social-api/api/leads/webhook/netlify?tenant=josh&site=excavationcontractorinsurance.com`;
-      const res = await fetch(WEBHOOK_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ form_name: "quote", source: "excavationcontractorinsurance.com", ...data }),
-      });
-      // The leads webhook answers 200 {ok:true,stored:false} when it drops a body, so a 2xx alone is not
-      // acceptance: require ok:true and stored!==false (an unparseable body counts as a failure).
-      if (res.ok) {
-        const j = await res.json().catch(() => null);
-        if (j && j.ok === true && j.stored !== false) captured = true;
-      }
-    } catch {
-      // lead webhook failed — the Netlify Forms post below may still capture it
-    }
-    if (!captured) {
-      try {
-        const res = await fetch('/__forms.html', {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: encode({ "form-name": "quote", ...data }),
-        });
-        if (res.ok) captured = true;
-      } catch {}
-    }
-    setFailed(!captured);
-    setSubmitted(captured);
-  };
-
   return (
     <>
       <section className="bg-brand py-16">
@@ -107,233 +92,27 @@ export default function QuotePage() {
                 </div>
               </div>
             ) : (
-              <form
-                name="quote"
-                method="POST"
-                data-netlify="true"
-                onSubmit={handleSubmit}
-                className="space-y-6"
-              >
-                <input type="hidden" name="form-name" value="quote" />
-                <p className="hidden">
-                  <label>
-                    Don&apos;t fill this out: <input name="bot-field" />
-                  </label>
-                </p>
-
-                <div className="grid gap-6 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-700">Full Name *</label>
-                    <input name="name" required className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-700">Business Name *</label>
-                    <input name="businessName" required className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-                  </div>
-                </div>
-
-                <div className="grid gap-6 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-700">Email *</label>
-                    <input type="email" name="email" required className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-700">Phone *</label>
-                    <input type="tel" name="phone" required className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-                  </div>
-                </div>
-
-                <div className="grid gap-6 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-700">State *</label>
-                    <select name="state" required defaultValue="" className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand">
-                      <option value="" disabled>Select a state</option>
-                      {STATES.map((s) => (
-                        <option key={s} value={s}>{s}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-700">Primary Excavation Type *</label>
-                    <select name="excavationType" required defaultValue="" className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand">
-                      <option value="" disabled>Select work type</option>
-                      {excavationTypes.map((t) => (
-                        <option key={t} value={t}>{t}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid gap-6 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-700">Annual Revenue</label>
-                    <select name="annualRevenue" defaultValue="" className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand">
-                      <option value="" disabled>Select revenue range</option>
-                      {revenues.map((r) => (
-                        <option key={r} value={r}>{r}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-700">Years in Business</label>
-                    <select name="yearsInBusiness" defaultValue="" className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand">
-                      <option value="" disabled>Select range</option>
-                      {yearsOptions.map((y) => (
-                        <option key={y} value={y}>{y}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-semibold text-slate-700">
-                    Tell Us About Your Operation
-                  </label>
-                  <textarea
-                    name="message"
-                    rows={5}
-                    placeholder="Equipment owned, crew size, current coverage, contract requirements, etc."
-                    className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
-                  />
-                </div>
-
-                {failed && (
-                  <div role="alert" className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    That did not send &mdash; your details are still here, nothing was lost. Please
-                    try again, or call us at{" "}
-                    <a href="tel:8449675247" className="font-semibold underline">844-967-5247</a>.
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  className="w-full rounded-md bg-brand px-6 py-4 text-base font-bold text-white transition-colors hover:bg-brand-dark"
-                >
-                  Request My Free Quote
-                </button>
-                <p className="text-center text-xs text-slate-500">
-                  No obligation. We&apos;ll never sell your information.
-                </p>
-              
-        {/* complete contractor field set — forms-required-fields.json */}
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Street address</label>
-          <input type="text" name="street_address" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">City</label>
-          <input type="text" name="city" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">ZIP code</label>
-          <input type="text" name="zip" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Prior year gross sales</label>
-          <input type="text" name="prior_year_gross_sales" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Prior year subcontractor expenses</label>
-          <input type="text" name="prior_year_subcontractor_expenses" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Prior year employee count</label>
-          <input type="number" name="prior_year_employee_count" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Prior year employee payroll</label>
-          <input type="text" name="prior_year_employee_payroll" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Estimated gross sales (next 12 months)</label>
-          <input type="text" name="estimated_gross_sales" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Estimated subcontractor expenses (next 12 months)</label>
-          <input type="text" name="estimated_subcontractor_expenses" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Estimated employee count (year total)</label>
-          <input type="number" name="estimated_employee_count" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Estimated employee annual payroll</label>
-          <input type="text" name="estimated_employee_payroll" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Estimated material costs</label>
-          <input type="text" name="estimated_material_costs" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Do your subcontractors have insurance?</label>
-          <select name="subcontractors_have_insurance" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"><option value="">Select...</option><option value="Yes">Yes</option><option value="No">No</option></select>
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">What percent of your subcontractors have insurance?</label>
-          <input type="number" name="percent_subcontractors_insured" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Do you need coverage for uninsured subcontractors?</label>
-          <select name="coverage_for_uninsured_subcontractors" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"><option value="">Select...</option><option value="Yes">Yes</option><option value="No">No</option></select>
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Coverages requested (checkboxes)</label>
-          <label className="inline-flex items-center gap-2 mr-4"><input type="checkbox" name="coverage_types" value="General liability" /><span>General liability</span></label>
-          <label className="inline-flex items-center gap-2 mr-4"><input type="checkbox" name="coverage_types" value="Commercial auto" /><span>Commercial auto</span></label>
-          <label className="inline-flex items-center gap-2 mr-4"><input type="checkbox" name="coverage_types" value="Workers compensation" /><span>Workers compensation</span></label>
-          <label className="inline-flex items-center gap-2 mr-4"><input type="checkbox" name="coverage_types" value="Umbrella / excess" /><span>Umbrella / excess</span></label>
-          <label className="inline-flex items-center gap-2 mr-4"><input type="checkbox" name="coverage_types" value="Pollution liability" /><span>Pollution liability</span></label>
-          <label className="inline-flex items-center gap-2 mr-4"><input type="checkbox" name="coverage_types" value="Professional liability" /><span>Professional liability</span></label>
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Year business started</label>
-          <input type="number" name="year_business_started" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Description of business</label>
-          <textarea name="business_description" rows={3} className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"></textarea>
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Class code 1 (+ % of operations)</label>
-          <input type="text" name="class_code_1" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Class code 2 (+ % of operations)</label>
-          <input type="text" name="class_code_2" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Class code 3 (+ % of operations)</label>
-          <input type="text" name="class_code_3" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Class code 4 (+ % of operations)</label>
-          <input type="text" name="class_code_4" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Class code 5 (+ % of operations)</label>
-          <input type="text" name="class_code_5" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Residential vs commercial split</label>
-          <input type="text" name="residential_vs_commercial" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">New construction vs existing / remodel</label>
-          <input type="text" name="new_vs_existing_construction" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">5 largest projects ever (description + dollar amount)</label>
-          <textarea name="largest_projects" rows={3} className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"></textarea>
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Prior insurance carrier name</label>
-          <input type="text" name="prior_carrier_name" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-        <div className="mb-4">
-          <label className="block text-sm font-bold mb-1">Prior policy expiration date</label>
-          <input type="date" name="prior_policy_expiration" className="mt-1.5 w-full rounded-md border border-slate-300 px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand" />
-        </div>
-</form>
+              <QuoteForm
+                formName="quote"
+                tradeName="Excavation"
+                endpoint={WEBHOOK_URL}
+                format="json"
+                netlifyFallback="/__forms.html"
+                extraFields={{ form_name: "quote", source: "excavationcontractorinsurance.com" }}
+                options={{ yn: true, feinRequired: false }}
+                tradeTypeOptions={excavationTypes}
+                defaults={{ coverageTypes: "General Liability" }}
+                legacyQuestions={LEGACY}
+                deriveLegacy={deriveLegacy}
+                onSuccess={() => setSubmitted(true)}
+                classes={{
+                  input: "mt-1.5 w-full rounded-md border border-slate-300 bg-white px-4 py-2.5 text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand",
+                  label: "block text-sm font-semibold text-slate-700",
+                  legend: "block text-sm font-semibold text-slate-700",
+                  heading: "font-sans text-xl font-bold text-slate-900",
+                  button: "w-full rounded-md bg-brand px-6 py-4 text-base font-bold text-white transition-colors hover:bg-brand-dark disabled:opacity-50",
+                }}
+              />
             )}
           </div>
 
