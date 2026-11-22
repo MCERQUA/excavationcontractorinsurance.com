@@ -36,8 +36,11 @@ export default function QuotePage() {
     const form = e.currentTarget;
     const formData = new FormData(form);
     const data: Record<string, string> = {};
+    // Multi-value groups (the coverage_types checkboxes) share one name: join every ticked value with ", "
+    // instead of letting the last one overwrite the rest.
     formData.forEach((value, key) => {
-      data[key] = value.toString();
+      const v = value.toString();
+      data[key] = Object.prototype.hasOwnProperty.call(data, key) ? data[key] + ", " + v : v;
     });
     // A lead is captured if a delivery channel ACCEPTED it. fetch() does not reject on a
     // 4xx/5xx, so each response status has to be inspected explicitly. Both arms of the
