@@ -339,7 +339,7 @@ export function QuoteForm(props: QuoteFormProps) {
       setV({ ...emptyQuote(), ...(props.defaults as Flat) }); setPf({}); setLg(legacyInit()); setTouched({})
       props.onSuccess?.()
     } catch {
-      setStatus('bad'); setMessage(props.errorMessage ?? 'Something went wrong. Please call us or try again.')
+      setStatus('bad'); setMessage(props.errorMessage ?? 'Something went wrong. Please call us at 844-967-5247 or try again.')
     } finally { setBusy(false) }
   }
 
