@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle, Phone, Clock, ShieldCheck, FileCheck } from "lucide-react";
 import { QuoteForm, type LegacyQuestion } from "@/components/quote/QuoteForm";
 
@@ -61,6 +61,20 @@ const deriveLegacy = (d: Record<string, string>): Record<string, string> => ({
 
 export default function QuotePage() {
   const [submitted, setSubmitted] = useState(false);
+  const receivedRef = useRef<HTMLDivElement | null>(null);
+
+  // josh-sms 657 gap 2: the success panel replaces the tall form, so a visitor
+  // still scrolled at the page footer saw no confirmation. Bring the panel into
+  // view when it appears, as on the pilot (reduced-motion respected).
+  useEffect(() => {
+    if (!submitted) return;
+    let behavior: ScrollBehavior = "smooth";
+    try {
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) behavior = "auto";
+    } catch { /* keep smooth */ }
+    receivedRef.current?.scrollIntoView({ block: "center", behavior });
+  }, [submitted]);
+
   return (
     <>
       <section className="bg-brand py-16">
@@ -80,7 +94,7 @@ export default function QuotePage() {
           {/* Form */}
           <div className="lg:col-span-2">
             {submitted ? (
-              <div className="flex items-start gap-4 rounded-2xl border border-green-200 bg-green-50 p-8">
+              <div ref={receivedRef} style={{ scrollMarginTop: "96px" }} className="flex items-start gap-4 rounded-2xl border border-green-200 bg-green-50 p-8">
                 <CheckCircle className="mt-1 h-8 w-8 flex-shrink-0 text-green-600" />
                 <div>
                   <h2 className="font-sans text-2xl font-bold text-slate-900">Quote request received</h2>
