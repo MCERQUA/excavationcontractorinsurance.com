@@ -23,7 +23,7 @@ const COVERAGES = ["General liability", "Commercial auto", "Workers compensation
 
 // Pre-port field names that have no canonical twin: still posted under their own names (optional).
 const LEGACY: LegacyQuestion[] = [
-  { name: "coverage_types", label: "Coverage types (tick all that apply)", type: "checks", options: COVERAGES, defaultChecked: ["General liability"] },
+  { name: "coverage_types", label: "Coverage types (tick all that apply)", type: "checks", options: COVERAGES },
   { name: "annualRevenue", label: "Annual revenue range", type: "select", options: revenues },
   { name: "yearsInBusiness", label: "Years in business", type: "select", options: yearsOptions },
   { name: "prior_year_employee_count", label: "Employees, last year", type: "number" },
